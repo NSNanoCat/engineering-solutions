@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
+import { releaseNotes } from './release-notes.mjs';
 
 const script = path.resolve('.github/scripts/release.mjs');
 
@@ -88,4 +89,23 @@ test('a tag not matching a manifest cannot be packed', () => {
   const result = spawnSync(process.execPath, [script, 'pack', '@nsnanocat/utils@9.9.9'], { encoding: 'utf8' });
   assert.equal(result.status, 1);
   assert.match(result.stderr, /Tag does not match/);
+});
+
+test('selects the exact package release, excluding neighboring versions and comparison links', () => {
+  const entries = [
+    '## [Unreleased]',
+    'Draft',
+    '## [12.0.0] - 2026-12-31',
+    'Later',
+    '## [2.0.0] - 2026-12-31',
+    '### Fixed',
+    '- Target',
+    '## 1.8.7',
+    'Older',
+    '[2.0.0]: https://example.com/compare',
+  ].join('\n');
+  assert.equal(releaseNotes(entries, '2.0.0'), '### Fixed\n- Target');
+  assert.equal(releaseNotes(entries, '1.8.7'), 'Older');
+  assert.throws(() => releaseNotes(entries, '2.0.1'), /Missing/);
+  assert.throws(() => releaseNotes('## [2.0.0] - 2026-12-31\n', '2.0.0'), /Empty/);
 });

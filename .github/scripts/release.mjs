@@ -7,6 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { setTimeout } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
+import { releaseNotes } from './release-notes.mjs';
 
 const npmRegistry = 'https://registry.npmjs.org/';
 const output = path.resolve('release');
@@ -92,14 +93,7 @@ function pack(tag) {
   };
   fs.writeFileSync(path.join(output, 'manifest.json'), JSON.stringify(artifact, null, 2) + '\n');
   const changelog = fs.readFileSync(path.join(path.dirname(selected.file), 'CHANGELOG.md'), 'utf8');
-  const escapedVersion = packed.version.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const heading = new RegExp('^## .*' + escapedVersion + '.*$\\n', 'm');
-  const match = changelog.match(heading);
-  assert.ok(match, 'Missing package CHANGELOG entry');
-  const body = changelog
-    .slice(match.index + match[0].length)
-    .split(/\n## /)[0]
-    .trim();
+  const body = releaseNotes(changelog, packed.version);
   fs.writeFileSync(path.join(output, 'notes.md'), body + '\n');
   console.log(`${tag}: ${integrity}`);
 }
