@@ -89,3 +89,29 @@ it('rejects conflicting definitions only after filtering, including dts', () => 
     /Types/,
   );
 });
+
+it('rejects parent-child collisions in both orders without losing indexed siblings', () => {
+  const child = { ...types, key: 'Types.Mode' };
+  for (const args of [
+    [types, child],
+    [child, types],
+  ]) {
+    expect(() => new ArgumentsBuilder({ args }).buildDtsArguments()).toThrow(/overlap/);
+  }
+});
+
+it('validates scalar defaults and distinguishes blank numeric overrides from zero', () => {
+  const number = { key: 'Timeout', type: 'number' as const, name: '超时', defaultValue: '' };
+  const builder = new ArgumentsBuilder({ args: [number] });
+  expect(builder.buildDtsArguments()).toContain("Timeout?: number | ''");
+  expect(builder.buildBoxJsSettings()[0].val).toBe('');
+  expect(new ArgumentsBuilder({ args: [{ ...number, defaultValue: 0 }] }).buildBoxJsSettings()[0].val).toBe(0);
+  expect(() => new ArgumentsBuilder({ args: [{ ...number, defaultValue: 'invalid' }] }).buildBoxJsSettings()).toThrow(
+    /Timeout/,
+  );
+  expect(() =>
+    new ArgumentsBuilder({ args: [{ ...types, options: undefined, boxJsType: 'checkboxes' }] }).buildPreferencePane(
+      panel,
+    ),
+  ).toThrow(/options/);
+});

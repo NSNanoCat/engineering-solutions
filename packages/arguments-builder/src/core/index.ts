@@ -38,6 +38,9 @@ export class ArgumentsBuilder {
       if (!['text', 'textarea', 'boolean', 'number', 'selects', 'checkboxes'].includes(field.type)) {
         throw new Error(`${path}: unsupported control ${field.type} for ${field.id}`);
       }
+      if (['selects', 'checkboxes'].includes(field.type) && !field.items?.length) {
+        throw new Error(`${path}: missing options for ${field.id}`);
+      }
       if (field.type === 'selects' && field.val === undefined) {
         throw new Error(`${path}: missing default for ${field.id}`);
       }
@@ -155,7 +158,9 @@ export class ArgumentsBuilder {
 
     function getTypeFromArgumentType(type: ArgumentType, options?: ArgumentItem['options']): string {
       if (options && options.length > 0) {
-        const optionType = options.map((opt) => `'${opt.key}'`).join(' | ');
+        const optionType = options
+          .map((opt) => `'${opt.key.replaceAll('\\', '\\\\').replaceAll("'", "\\'")}'`)
+          .join(' | ');
         return type === 'array' ? `(${optionType})[]` : optionType;
       }
       switch (type) {
@@ -190,6 +195,9 @@ export class ArgumentsBuilder {
       if (nextDepth === keys.length) {
         // 最后一个 key，直接添加属性
         let type = getTypeFromArgumentType(arg.type, arg.options);
+        if (arg.type === 'number' && !arg.options && typeof arg.defaultValue === 'string') {
+          type += arg.defaultValue === '' ? " | ''" : ' | `${number}`';
+        }
         if ((arrayDepth || inArray) && existing) {
           let element = existing.getTypeNodeOrThrow();
           for (let index = 0; index < arrayDepth; index++) {
@@ -271,7 +279,7 @@ export class ArgumentsBuilder {
     return sourceFile.getFullText();
   }
 
-  private getDefaultValue(defaultValue: any): any {
+  private getDefaultValue(defaultValue: unknown) {
     switch (typeof defaultValue) {
       case 'string':
         return `"${defaultValue}"`;
@@ -291,6 +299,7 @@ export class ArgumentsBuilder {
   private getArgumentByScope(scope: NonNullable<ArgumentItem['exclude']>[number], paneId?: string) {
     const target = paneId ? (`preferences:${paneId}` as const) : scope;
     const seen = new Set<string>();
+    const parents = new Set<string>();
     return this.options.args.filter((arg) => {
       if (arg.exclude?.includes(scope) || arg.exclude?.includes(target)) {
         return false;
@@ -299,23 +308,43 @@ export class ArgumentsBuilder {
       if (seen.has(key)) {
         throw new Error(`${target}: duplicate field ${arg.key}`);
       }
+      const segments = key.split('.');
+      for (let i = 1; i < segments.length; i++) {
+        const parent = segments.slice(0, i).join('.');
+        if (seen.has(parent)) {
+          throw new Error(`${target}: ${arg.key} overlaps ${parent}`);
+        }
+        parents.add(parent);
+      }
+      if (parents.has(key)) {
+        throw new Error(`${target}: overlapping field ${arg.key}`);
+      }
       seen.add(key);
       if (arg.preferenceUrl) {
         if (scope !== 'preferences') {
           throw new Error(`${target}: URL field ${arg.key} must be excluded`);
         }
-      } else if (arg.options) {
+        return true;
+      }
+      const value = arg.defaultValue;
+      if (value !== undefined) {
+        const actual = Array.isArray(value) ? 'array' : typeof value;
+        const numericText =
+          arg.type === 'number' &&
+          typeof value === 'string' &&
+          (value === '' || (value.trim() !== '' && Number.isFinite(Number(value))));
+        if (actual !== arg.type && !numericText) {
+          throw new Error(`${target}: invalid default for ${arg.key}`);
+        }
+      }
+      if (arg.options) {
         const choices = new Set(arg.options.map((option) => option.key));
         if (!choices.size || choices.size !== arg.options.length) {
           throw new Error(`${target}: invalid options for ${arg.key}`);
         }
         if (arg.defaultValue !== undefined) {
           const values = Array.isArray(arg.defaultValue) ? arg.defaultValue : [arg.defaultValue];
-          if (
-            (arg.type === 'array') !== Array.isArray(arg.defaultValue) ||
-            new Set(values).size !== values.length ||
-            values.some((value) => !choices.has(value))
-          ) {
+          if (new Set(values).size !== values.length || values.some((value) => !choices.has(value))) {
             throw new Error(`${target}: invalid default for ${arg.key}`);
           }
         }

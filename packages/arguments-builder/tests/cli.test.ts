@@ -247,3 +247,21 @@ it('preflights named exclusions, scopes, reset boundaries and paths across produ
   ).rejects.toThrow(/overlaps/);
   expect(fs.readdirSync(directory)).toEqual([]);
 });
+
+it('requires a channel and rejects legacy keys before generating any files', () => {
+  const cli = path.resolve(__dirname, '../dist/lib/bin.js');
+  const config = path.join(directory, 'arguments-builder.config.cjs');
+  fs.writeFileSync(config, "module.exports={args:[],output:{dts:{path:'wrong.d.ts'}}}");
+  const run = (...args: string[]) =>
+    spawnSync(process.execPath, [cli, 'build', ...args], { cwd: directory, encoding: 'utf8' });
+  expect(run().status).toBe(1);
+  expect(run('-c', 'missing.ts').status).toBe(1);
+  for (const output of [
+    { boxjsSettings: { path: 'old.json' } },
+    { surge: { path: 'old', transformEgern: { enable: true, path: 'old.yaml' } } },
+  ]) {
+    fs.writeFileSync(config, `module.exports=${JSON.stringify({ args: [], output })}`);
+    expect(run('-c', config).status).toBe(1);
+  }
+  expect(fs.readdirSync(directory)).toEqual([path.basename(config)]);
+});
