@@ -3,8 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { Surge2Egern } from '@nsnanocat/surge2egern';
-import { buildDtsArguments } from '../src/bin/dts';
-import { buildSurgeArguments } from '../src/bin/surge';
+import { build } from '../src/bin/builder';
 import { ArgumentsBuilder } from '../src/core';
 
 jest.mock('@nsnanocat/surge2egern');
@@ -20,16 +19,17 @@ beforeEach(() => {
 afterEach(() => fs.rmSync(directory, { recursive: true, force: true }));
 
 it('propagates type generation and file write failures', async () => {
-  const builder = new ArgumentsBuilder({ args: [] });
-  jest.spyOn(builder, 'buildDtsArguments').mockImplementationOnce(() => {
+  jest.spyOn(ArgumentsBuilder.prototype, 'buildDtsArguments').mockImplementationOnce(() => {
     throw new Error('type generation');
   });
-  await expect(buildDtsArguments(builder, { path: path.join(directory, 'settings.d.ts') })).rejects.toThrow(
-    'type generation',
-  );
+  await expect(
+    build([{ args: [], output: { dts: { path: path.join(directory, 'settings.d.ts') } } }], 'dts', directory),
+  ).rejects.toThrow('type generation');
   const file = path.join(directory, 'file');
   fs.writeFileSync(file, 'not a directory');
-  await expect(buildDtsArguments(builder, { path: path.join(file, 'settings.d.ts') })).rejects.toThrow();
+  await expect(
+    build([{ args: [], output: { dts: { path: path.join(file, 'settings.d.ts') } } }], 'dts', directory),
+  ).rejects.toThrow();
 });
 
 it.each(['success', 'conversion failure', 'write failure'])('releases the converter after %s', async (outcome) => {
@@ -47,13 +47,20 @@ it.each(['success', 'conversion failure', 'write failure'])('releases the conver
   if (outcome === 'write failure') {
     fs.mkdirSync(outputPath);
   }
-  const task = buildSurgeArguments(
-    new ArgumentsBuilder({ args: [] }),
-    {
-      template,
-      path: path.join(directory, 'surge.sgmodule'),
-      transformEgern: { enable: true, path: outputPath },
-    },
+  const task = build(
+    [
+      {
+        args: [],
+        output: {
+          surge: {
+            template,
+            path: path.join(directory, 'surge.sgmodule'),
+            transformEgern: { path: outputPath },
+          },
+        },
+      },
+    ],
+    'surge',
     directory,
   );
   switch (outcome) {
@@ -74,8 +81,14 @@ it('returns nonzero from the built CLI for invalid types, write and Chrome failu
   const blocker = path.join(directory, 'blocker');
   fs.writeFileSync(blocker, 'not a directory');
   const cases = [
-    { command: 'dts', config: { args: [{ key: 'Invalid', type: 'invalid' }] } },
-    { command: 'dts', config: { args: [{ key: 'Invalid-Key', type: 'string' }] } },
+    {
+      command: 'dts',
+      config: { args: [{ key: 'Invalid', type: 'invalid' }], output: { dts: { path: 'types.d.ts' } } },
+    },
+    {
+      command: 'dts',
+      config: { args: [{ key: 'Invalid-Key', type: 'string' }], output: { dts: { path: 'types.d.ts' } } },
+    },
     { command: 'dts', config: { args: [], output: { dts: { path: path.join(blocker, 'settings.d.ts') } } } },
     {
       command: 'surge',
@@ -85,7 +98,7 @@ it('returns nonzero from the built CLI for invalid types, write and Chrome failu
           surge: {
             template: 'surge.handlebars',
             path: path.join(directory, 'surge.sgmodule'),
-            transformEgern: { enable: true, path: path.join(directory, 'egern.yaml') },
+            transformEgern: { path: path.join(directory, 'egern.yaml') },
           },
         },
       },
@@ -103,7 +116,7 @@ it('returns nonzero from the built CLI for invalid types, write and Chrome failu
     expect(result.error).toBeUndefined();
     expect(result.status).toBe(1);
   }
-  fs.writeFileSync(config, 'module.exports = { args: [] }');
+  fs.writeFileSync(config, "module.exports = { args: [], output:{dts:{path:'src/settings.d.ts'}} }");
   const success = spawnSync(process.execPath, [cli, 'dts', '-c', config], { cwd: directory, encoding: 'utf8' });
   expect(success.status).toBe(0);
   expect(fs.existsSync(path.join(directory, 'src/settings.d.ts'))).toBe(true);
@@ -136,7 +149,7 @@ it('returns nonzero and releases the browser when CLI conversion fails', () => {
         surge: {
           template: 'surge.handlebars',
           path: path.join(directory, 'surge.sgmodule'),
-          transformEgern: { enable: true },
+          transformEgern: { path: 'egern.yaml' },
         },
       },
     })}`,
@@ -152,4 +165,85 @@ it('returns nonzero and releases the browser when CLI conversion fails', () => {
   );
   expect(result.status).toBe(1);
   expect(fs.existsSync(marker)).toBe(true);
+});
+
+it('generates identical independent app files from a clean directory without loading the converter', () => {
+  const cli = path.resolve(__dirname, '../dist/lib/bin.js');
+  const scope = '@DualSubs.API.Settings';
+  const panes = ['Translate', 'External'].map((name, i) => ({
+    app: {
+      id: `DualSubs.API.${name}`,
+      keys: [scope],
+      descs_html: ['API'],
+      resetPaths: [scope + (i ? '.URL' : '.DeepLX')],
+    },
+    path: `${name}.json`,
+    scope,
+  }));
+  const args = panes.map((_, i) => ({
+    key: i ? 'URL' : 'DeepLX.Endpoint',
+    type: 'string',
+    name: 'URL',
+    defaultValue: '',
+    exclude: [`preferences:${panes[1 - i].app.id}`],
+  }));
+  const config = path.join(directory, 'config.cjs');
+  const output = { preferencePanes: panes, boxjs: { path: 'boxjs.json', scope } };
+  const save = () => fs.writeFileSync(config, `module.exports = ${JSON.stringify({ args, output })}`);
+  const run = (cmd: string) =>
+    spawnSync(process.execPath, [cli, cmd, '-c', config], {
+      cwd: directory,
+      encoding: 'utf8',
+      env: { ...process.env, PUPPETEER_EXECUTABLE_PATH: 'missing' },
+    });
+  save();
+  expect(run('preferences').status).toBe(0);
+  expect(fs.readdirSync(directory).sort()).toEqual(['External.json', 'Translate.json', 'config.cjs']);
+  const standalone = panes.map(({ path: file, app }, i) => {
+    const dest = path.join(directory, file);
+    const body = fs.readFileSync(dest, 'utf8');
+    expect(JSON.parse(body)).toEqual({
+      ...app,
+      settings: [{ id: scope + (i ? '.URL' : '.DeepLX.Endpoint'), type: 'text', name: 'URL', val: '' }],
+    });
+    fs.unlinkSync(dest);
+    return body;
+  });
+  expect(run('build').status).toBe(0);
+  expect(panes.map((p) => fs.readFileSync(path.join(directory, p.path), 'utf8'))).toEqual(standalone);
+  expect(JSON.parse(fs.readFileSync(path.join(directory, 'boxjs.json'), 'utf8'))).toHaveLength(2);
+  output.boxjs.path = './Translate.json';
+  save();
+  expect(run('build').status).toBe(1);
+  expect(fs.readFileSync(path.join(directory, 'Translate.json'), 'utf8')).toBe(standalone[0]);
+});
+
+it('preflights named exclusions, scopes, reset boundaries and paths across products', async () => {
+  const scope = '@DualSubs.API.Settings';
+  const pane = { path: 'one.json', scope, app: { id: 'Translate', resetPaths: [`${scope}.GoogleCloud`] } };
+  const field = { key: 'GoogleCloud.Auth', name: 'Key', type: 'string' as const };
+  const product = { args: [field], output: { preferencePanes: [pane] } };
+  await expect(build([product, product], 'build', directory)).rejects.toThrow(/one.json/);
+  await expect(
+    build([{ ...product, args: [{ ...field, exclude: ['preferences:bad'] }] }], 'build', directory),
+  ).rejects.toThrow(/bad/);
+  await expect(build([{ ...product, args: [{ ...field, key: 'URL' }] }], 'build', directory)).rejects.toThrow(/reset/);
+  await expect(
+    build(
+      [
+        {
+          ...product,
+          output: {
+            preferencePanes: [
+              pane,
+              { ...pane, path: 'two.json', app: { id: 'External', resetPaths: [`${scope}.GoogleCloud.Auth`] } },
+            ],
+          },
+        },
+      ],
+      'build',
+      directory,
+    ),
+  ).rejects.toThrow(/overlaps/);
+  expect(fs.readdirSync(directory)).toEqual([]);
 });
