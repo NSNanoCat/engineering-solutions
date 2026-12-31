@@ -1,6 +1,6 @@
 {
   "name": "@nsnanocat/arguments-builder",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "private": false,
   "main": "dist/lib/index.js",
   "types": "dist/types/index.d.ts",
@@ -31,7 +31,7 @@
     "ts-jest": "^29.2.5",
     "typescript": "^5.6.2"
   },
-  "files": ["dist", "CHANGELOG.md"],
+  "files": ["dist", "CHANGELOG.md", "CHANGELOG-iringo.md"],
   "repository": {
     "type": "git",
     "url": "https://github.com/NSNanoCat/engineering-solutions",

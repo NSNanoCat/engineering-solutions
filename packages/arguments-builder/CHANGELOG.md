@@ -1,199 +1,51 @@
 # Changelog
 
-All notable changes to this package are documented here.
+本文件记录 `@nsnanocat/arguments-builder` 的重要变化。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本遵循[语义化版本](https://semver.org/lang/zh-CN/)。旧作用域的版本保留在[历史记录](./CHANGELOG-iringo.md)。
 
 ## [Unreleased]
+
+## [2.0.1] - 2026-12-31
+
+### Fixed
+
+- 拒绝同一输出中的父子字段覆盖、类型错误的默认值和缺少候选项的选择控件，错误信息包含字段或路径。
+- 为数字输入保留空串与数字文本类型，避免把未填写的 Messages 参数当作零。生成类型时转义选项值里的引号与反斜杠。
+- 更正随包发布的配置示例，补充单面板、多面板、URL 跳转与 1.x 迁移说明。发布流程按精确版本提取正文。
 
 ## [2.0.0] - 2026-12-31
 
 ### Added
 
-- Added one strict configuration model for module, BoxJs, TypeScript and PreferencePanes outputs.
-- Added the `preferences` CLI command for standalone panel generation.
-- Added mutually exclusive filtering for same-key fields with independent labels and defaults.
+- 新增 `output.preferencePanes`、`buildPreferencePane` 和独立的 `preferences` 命令。支持独立文件、共享存储、按路径重置和只供网页使用的跳转控件。
+- 同一渠道可声明多个产品。每个产品的 `args` 以 `exclude` 区分同键字段的文案、选项、默认值与输出目标。
 
 ### Changed
 
-- Renamed `output.boxjsSettings` to `output.boxjs`.
-- Made every output path explicit and required the `-c` configuration option.
-- Made the upgrade breaking. Consumers must migrate their configurations to the 2.0.0 schema.
+- **破坏性变更**。所有命令必须用 `-c` 指定配置。`build` 仅生成已声明的目标，各目标必须声明路径。BoxJs 配置改为 `output.boxjs`。
+- 按目标筛选后检查重复字段、默认值、重置范围和路径冲突。Egern 转换失败会报告具体文件并终止构建。
 
 ### Removed
 
-- Removed legacy configuration conversion and the Egern `enable` switch.
+- 移除 `output.boxjsSettings`、`transformEgern.enable` 和隐式配置查找。旧配置需按 [README](./README.md) 直接迁移。
 
 ## [1.8.7] - 2026-10-10
 
+### Changed
 
-### Patch Changes
+- 改用 GitHub Actions 的 OIDC 身份向 npm 发布。更新 `@nsnanocat/utils` 至 1.0.4，`@nsnanocat/surge2egern` 至 1.2.2。
 
-- Publish npm releases through the repository's GitHub Actions trusted publisher using OIDC, without a stored npm publishing token. Keep the public APIs unchanged.
-- Updated dependencies
-  - @nsnanocat/utils@1.0.4
-  - @nsnanocat/surge2egern@1.2.2
+## [1.8.6] - 2026-10-10
 
-## 1.8.6
+### Changed
 
-### Patch Changes
+- 公共包迁移至 `@nsnanocat` 作用域。更新 `@nsnanocat/utils` 至 1.0.3，`@nsnanocat/surge2egern` 至 1.2.1。
 
-- Generate valid array properties from numeric argument indices, including nested arrays. Report configuration generation and conversion failures through a nonzero CLI exit code, and release Chrome after conversion or initialization failure.
-- Migrate the public packages to the NSNanoCat scope. Keep the existing APIs, CLI names and module entry points.
-- Updated dependencies
-  - @nsnanocat/surge2egern@1.2.1
-  - @nsnanocat/utils@1.0.3
+### Fixed
 
-## 1.8.5
+- 修正数字索引与嵌套数组的类型声明。配置或转换失败时 CLI 返回非零退出码，浏览器初始化或转换失败后释放 Chrome。
 
-### Patch Changes
-
-- e30f006: 关闭 surge2Egern
-
-## 1.8.4
-
-### Patch Changes
-
-- Updated dependencies [e1bb717]
-  - @iringo/surge2egern@1.2.0
-
-## 1.8.3
-
-### Patch Changes
-
-- Updated dependencies [e83ede4]
-  - @iringo/utils@1.0.2
-
-## 1.8.2
-
-### Patch Changes
-
-- Updated dependencies [be34489]
-  - @iringo/surge2egern@1.1.0
-
-## 1.8.1
-
-### Patch Changes
-
-- Updated dependencies [0878f0e]
-  - @iringo/surge2egern@1.0.1
-
-## 1.8.0
-
-### Minor Changes
-
-- 45d3861: 支持 Egern 转换
-
-## 2.0.0
-
-### Major Changes
-
-- d2754aa: first version
-
-## 1.7.8
-
-### Patch Changes
-
-- 99a1956: 修复 surge 的 script 参数可能被截断的问题
-
-## 1.7.7
-
-### Patch Changes
-
-- 0f2eee2: 修复默认参数错误问题
-
-## 1.7.6
-
-### Patch Changes
-
-- e137211: 修复默认值为数组的情况丢失参数的问题
-
-## 1.7.5
-
-### Patch Changes
-
-- 0ef69e3: WIP: 完成部分插件功能
-- Updated dependencies [0ef69e3]
-  - @iringo/utils@1.0.1
-
-## 1.7.4
-
-### Patch Changes
-
-- 87b2d64: 修复默认参数错误
-
-## 1.7.3
-
-### Patch Changes
-
-- d5aad17: 修复分割换行不生效的问题
-
-## 1.7.2
-
-### Patch Changes
-
-- 74081f0: bump version
-
-## 1.7.1
-
-### Patch Changes
-
-- 112f686: 修改依赖方式
-
-## 1.7.0
-
-### Minor Changes
-
-- de261d3: 修改 splitLines 为 split，支持自定义分割符
-
-## 1.6.0
-
-### Minor Changes
-
-- 6911c43: 增加 splitLines helper
-
-## 1.5.0
-
-### Minor Changes
-
-- 6217566: 新增 `@package` helper 用于获取 `package.json` 中的内容
-
-## 1.4.2
-
-### Patch Changes
-
-- 025dff4: 修复 surge 模板默认值生成错误的问题
-
-## 1.4.1
-
-### Patch Changes
-
-- 3028257: 修复输出目标目录可能不存在而写入失败的问题
-
-## 1.4.0
-
-### Minor Changes
-
-- 5683bc8: 模板增加 version 变量
-
-## 1.3.0
-
-### Minor Changes
-
-- 9876397: 修改 loon 的输出方案，多选的参数降级为 input
-
-## 1.2.0
-
-### Minor Changes
-
-- e3ebb12: 修改配置文件格式
-
-## 1.1.2
-
-### Patch Changes
-
-- dded7d3: 修复未编译产物的问题
-
-## 1.1.0
-
-### Minor Changes
-
-- 4f28cc1: 新增模版变量 now 用于输出当前时间
+[Unreleased]: https://github.com/NSNanoCat/engineering-solutions/compare/@nsnanocat/arguments-builder@2.0.1...dev
+[2.0.1]: https://github.com/NSNanoCat/engineering-solutions/compare/@nsnanocat/arguments-builder@2.0.0...@nsnanocat/arguments-builder@2.0.1
+[2.0.0]: https://github.com/NSNanoCat/engineering-solutions/compare/@nsnanocat/arguments-builder@1.8.7...@nsnanocat/arguments-builder@2.0.0
+[1.8.7]: https://github.com/NSNanoCat/engineering-solutions/compare/@nsnanocat/arguments-builder@1.8.6...@nsnanocat/arguments-builder@1.8.7
+[1.8.6]: https://github.com/NSNanoCat/engineering-solutions/releases/tag/@nsnanocat/arguments-builder@1.8.6
