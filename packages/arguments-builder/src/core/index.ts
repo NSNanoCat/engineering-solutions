@@ -1,38 +1,71 @@
 import { Project, SyntaxKind } from 'ts-morph';
 
 import type { InterfaceDeclaration, TypeLiteralNode } from 'ts-morph';
-import type { ArgumentItem, ArgumentType, ArgumentsBuilderOptions, BoxJsType, LoonType } from './types';
+import type { ArgumentItem, ArgumentType, ArgumentsBuilderOptions, BoxJsType, LoonType, PreferencePane } from './types';
 
 export class ArgumentsBuilder {
   constructor(private readonly options: ArgumentsBuilderOptions) {}
 
   public buildBoxJsSettings(scope = '') {
-    return this.getArgumentByScope('boxjs').map((arg) => {
-      let type: BoxJsType = 'text';
-      if (arg.boxJsType) {
-        type = arg.boxJsType;
-      } else {
-        if (arg.type === 'boolean') {
-          type = 'boolean';
-        }
-        if (arg.options) {
-          if (arg.type === 'array') {
-            type = 'checkboxes';
-          } else {
-            type = 'selects';
-          }
+    return this.getArgumentByScope('boxjs').map((arg) => this.setting(arg, scope));
+  }
+
+  private setting(arg: ArgumentItem, scope: string) {
+    const type: BoxJsType =
+      arg.boxJsType ??
+      (arg.options ? (arg.type === 'array' ? 'checkboxes' : 'selects') : arg.type === 'boolean' ? 'boolean' : 'text');
+    return {
+      id: scope ? `${scope}.${arg.key}` : arg.key,
+      name: arg.name,
+      type,
+      val: arg.defaultValue,
+      items: arg.options,
+      desc: arg.description,
+      placeholder: arg.placeholder,
+    };
+  }
+
+  /** Render one panel without writing files or changing the shared argument records. */
+  public buildPreferencePane({ app, scope, path }: PreferencePane) {
+    const settings = this.getArgumentByScope('preferences', app?.id).map((arg) => {
+      const field = this.setting(arg, scope);
+      if (!arg.name) {
+        throw new Error(`${path}: missing name for ${field.id}`);
+      }
+      if (arg.preferenceUrl) {
+        return { id: field.id, name: arg.name, type: 'url' as const, val: arg.preferenceUrl, desc: arg.description };
+      }
+      if (!['text', 'textarea', 'boolean', 'number', 'selects', 'checkboxes'].includes(field.type)) {
+        throw new Error(`${path}: unsupported control ${field.type} for ${field.id}`);
+      }
+      if (field.type === 'selects' && field.val === undefined) {
+        throw new Error(`${path}: missing default for ${field.id}`);
+      }
+      return { ...field, items: field.items?.map(({ key, label }) => ({ key, label: label ?? key })) };
+    });
+    if (!settings.length) {
+      throw new Error(`${path}: empty preference pane`);
+    }
+    if (
+      app?.cachePath &&
+      (!app.cachePath.startsWith(`${scope.split('.')[0]}.`) || !/^@[^.]+\.[\w-]+\.Caches$/.test(app.cachePath))
+    ) {
+      throw new Error(`${path}: invalid cachePath ${app.cachePath}`);
+    }
+    if (app?.resetPaths) {
+      const covers = (root: string, id: string) => id === root || id.startsWith(`${root}.`);
+      for (const root of app.resetPaths) {
+        if (!root.startsWith(`${scope}.`) || !settings.some(({ id }) => covers(root, id))) {
+          throw new Error(`${path}: unrelated reset path ${root}`);
         }
       }
-      return {
-        id: `${scope ? `${scope}.` : ''}${arg.key}`,
-        name: arg.name,
-        type,
-        val: arg.defaultValue,
-        items: arg.options,
-        desc: arg.description,
-        placeholder: arg.placeholder,
-      };
-    });
+      for (const { id } of settings) {
+        if (!app.resetPaths.some((root) => covers(root, id))) {
+          throw new Error(`${path}: resetPaths do not cover ${id}`);
+        }
+      }
+    }
+    return app ? { ...app, settings } : settings;
   }
 
   public buildSurgeArguments() {
@@ -255,7 +288,39 @@ export class ArgumentsBuilder {
     }
   }
 
-  private getArgumentByScope(scope: NonNullable<ArgumentItem['exclude']>[number]) {
-    return this.options.args?.filter((item) => !(item.exclude ?? []).includes(scope)) ?? [];
+  private getArgumentByScope(scope: NonNullable<ArgumentItem['exclude']>[number], paneId?: string) {
+    const target = paneId ? (`preferences:${paneId}` as const) : scope;
+    const seen = new Set<string>();
+    return this.options.args.filter((arg) => {
+      if (arg.exclude?.includes(scope) || arg.exclude?.includes(target)) {
+        return false;
+      }
+      const key = arg.key.replace(/\[(\d+)\]/g, '.$1');
+      if (seen.has(key)) {
+        throw new Error(`${target}: duplicate field ${arg.key}`);
+      }
+      seen.add(key);
+      if (arg.preferenceUrl) {
+        if (scope !== 'preferences') {
+          throw new Error(`${target}: URL field ${arg.key} must be excluded`);
+        }
+      } else if (arg.options) {
+        const choices = new Set(arg.options.map((option) => option.key));
+        if (!choices.size || choices.size !== arg.options.length) {
+          throw new Error(`${target}: invalid options for ${arg.key}`);
+        }
+        if (arg.defaultValue !== undefined) {
+          const values = Array.isArray(arg.defaultValue) ? arg.defaultValue : [arg.defaultValue];
+          if (
+            (arg.type === 'array') !== Array.isArray(arg.defaultValue) ||
+            new Set(values).size !== values.length ||
+            values.some((value) => !choices.has(value))
+          ) {
+            throw new Error(`${target}: invalid default for ${arg.key}`);
+          }
+        }
+      }
+      return true;
+    });
   }
 }
