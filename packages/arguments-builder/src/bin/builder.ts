@@ -20,6 +20,7 @@ export async function build(products: ArgumentsBuilderConfig[], command: keyof t
   const files = new Map<string, string>();
   const conversions = new Map<string, string>();
   const paths = new Set<string>();
+  const allPanes = products.flatMap(({ output }) => output.preferencePanes ?? []);
   const resets = new Map<string, string>();
   const selected = (target: keyof typeof commands) => command === 'build' || command === target;
   const render = (template: string, data: object) =>
@@ -38,9 +39,15 @@ export async function build(products: ArgumentsBuilderConfig[], command: keyof t
       }
       paths.add(file);
     }
-    const targets = new Set(panes.filter((p) => p.app).map((p) => `preferences:${p.app?.id}`));
-    if (targets.size !== panes.filter((p) => p.app).length) {
-      throw new Error('Duplicate preference pane ID');
+    const targets = new Set<string>();
+    for (const { app } of panes) {
+      if (app) {
+        const target = `preferences:${app.id}`;
+        if (targets.has(target)) {
+          throw new Error(`Duplicate preference pane: ${app.id}`);
+        }
+        targets.add(target);
+      }
     }
     for (const arg of args) {
       for (const exclude of arg.exclude ?? []) {
@@ -51,7 +58,7 @@ export async function build(products: ArgumentsBuilderConfig[], command: keyof t
     }
     if (selected('preferences')) {
       for (const pane of panes) {
-        if (panes.some((other) => other !== pane && other.scope === pane.scope) && !pane.app?.resetPaths) {
+        if (allPanes.some((other) => other !== pane && other.scope === pane.scope) && !pane.app?.resetPaths) {
           throw new Error(`${pane.path}: shared scope requires resetPaths`);
         }
         for (const root of pane.app?.resetPaths ?? []) {
@@ -104,7 +111,9 @@ export async function build(products: ArgumentsBuilderConfig[], command: keyof t
     const converter = new Surge2Egern();
     try {
       for (const [file, source] of conversions) {
-        const yaml = await converter.transformModule(source);
+        const yaml = await converter.transformModule(source).catch((cause: Error) => {
+          throw new Error(`Failed to generate Egern module ${file}: ${cause.message}`, { cause });
+        });
         if (!yaml.trim()) {
           throw new Error(`Empty Egern module: ${file}`);
         }

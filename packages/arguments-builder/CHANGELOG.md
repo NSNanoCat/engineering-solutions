@@ -1,6 +1,29 @@
-# @iringo/arguments-builder
+# Changelog
 
-## 1.8.7
+All notable changes to this package are documented here.
+
+## [Unreleased]
+
+## [2.0.0] - 2026-12-31
+
+### Added
+
+- Added one strict configuration model for module, BoxJs, TypeScript and PreferencePanes outputs.
+- Added the `preferences` CLI command for standalone panel generation.
+- Added mutually exclusive filtering for same-key fields with independent labels and defaults.
+
+### Changed
+
+- Renamed `output.boxjsSettings` to `output.boxjs`.
+- Made every output path explicit and required the `-c` configuration option.
+- Made the upgrade breaking. Consumers must migrate their configurations to the 2.0.0 schema.
+
+### Removed
+
+- Removed legacy configuration conversion and the Egern `enable` switch.
+
+## [1.8.7] - 2026-10-10
+
 
 ### Patch Changes
 
