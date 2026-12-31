@@ -92,9 +92,14 @@ function pack(tag) {
   };
   fs.writeFileSync(path.join(output, 'manifest.json'), JSON.stringify(artifact, null, 2) + '\n');
   const changelog = fs.readFileSync(path.join(path.dirname(selected.file), 'CHANGELOG.md'), 'utf8');
-  const heading = `## ${packed.version}\n`;
-  assert.ok(changelog.includes(heading), 'Missing package CHANGELOG entry');
-  const body = changelog.split(heading)[1].split(/\n## /)[0].trim();
+  const escapedVersion = packed.version.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const heading = new RegExp(`^## \[?${escapedVersion}\]?\s+-?[^\n]*\n`, 'm');
+  const match = changelog.match(heading);
+  assert.ok(match, 'Missing package CHANGELOG entry');
+  const body = changelog
+    .slice(match.index + match[0].length)
+    .split(/\n## /)[0]
+    .trim();
   fs.writeFileSync(path.join(output, 'notes.md'), body + '\n');
   console.log(`${tag}: ${integrity}`);
 }
